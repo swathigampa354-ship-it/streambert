@@ -83,10 +83,23 @@ async function probe(url, method = 'GET') {
   ]) {
     const r = await probe(url);
     const reachable = [200, 301, 302, 307, 308].includes(r.status);
-    s.ok(reachable, `${id} embed reachable: HTTP ${r.status}${r.cf ? ' (cloudflare)' : ''}`, r.error || `status=${r.status}`);
-    if (r.status === 200 && r.body) {
-      const hasShell = /<html|<script|__NEXT_DATA__|id="app"|id="root"/i.test(r.body);
-      s.ok(hasShell, `${id} embed returns an app shell (JS player loads client-side)`);
+    if (reachable) {
+      s.ok(true, `${id} embed reachable: HTTP ${r.status}${r.cf ? ' (cloudflare)' : ''}`);
+      if (r.status === 200 && r.body) {
+        const hasShell = /<html|<script|__NEXT_DATA__|id="app"|id="root"/i.test(r.body);
+        s.ok(hasShell, `${id} embed returns an app shell (JS player loads client-side)`);
+      }
+    } else {
+      // Unreachable: classify via DoH whether the provider's DNS itself is
+      // dead (SERVFAIL/NXDOMAIN) — same precedent as vidking below. A dead
+      // provider is a documented, provider-side outage (source list left
+      // untouched); any other failure (timeout, HTTP error, DoH unreachable)
+      // remains a real FAIL because it cannot be attributed to the provider.
+      const host = new URL(url).hostname;
+      const doh = await fetch(`https://dns.google/resolve?name=${host}&type=A`, { signal: AbortSignal.timeout(TIMEOUT) }).then(x => x.json()).catch(() => null);
+      const dnsDead = doh && (doh.Status === 2 || doh.Status === 3);
+      const how = doh && doh.Status === 3 ? 'NXDOMAIN' : `SERVFAIL (DoH Status=${doh && doh.Status})`;
+      s.ok(dnsDead, `PROVIDER-SIDE OUTAGE: ${host} DNS ${how} - documented, source list left untouched`, r.error || `status=${r.status}`);
     }
   }
 

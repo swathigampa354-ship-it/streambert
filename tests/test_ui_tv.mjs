@@ -84,7 +84,11 @@ const MAIN = read('src/main.jsx');
   s.includes(cssTxt, 'tv-mode', 'built dist CSS contains tv-mode class');
   // entry route: production boots straight into /streambert, dev keeps menu
   const INDEX = read('expo-app/app/index.tsx');
-  s.includes(INDEX, "router.replace('/streambert')", 'index replaces to /streambert in production');
+  // production boots straight into /streambert — declaratively, so the first
+  // committed frame already has a valid route (the useEffect router.replace
+  // version left an unmatched-route frame that showed as blank/close on cold
+  // start — fix commit 3699b72; this assertion tracks that implementation).
+  s.includes(INDEX, '<Redirect href="/streambert" />', 'index declaratively redirects to /streambert in production (cold-start-safe)');
   s.ok(/if \(!__DEV__\)/.test(INDEX), 'dev menu gated by __DEV__');
   s.ok(!/Architecture\n/.test(INDEX), 'no docs-heavy launcher');
   // no back-loop: at root without WebView history, production exits the app
